@@ -83,6 +83,22 @@ button{font-family:inherit;}
 .gbar{height:4px;background:var(--line);margin:0 16px 0;border-radius:2px;overflow:hidden;}
 .gbar i{display:block;height:100%;border-radius:2px;}
 .grp-b{display:none;padding:4px 0 6px;}
+.bcol b{font-size:10px;font-weight:700;line-height:1.15;min-height:11px;} .bcol b.g{color:var(--red);} .bcol b.i{color:var(--teal);}
+body.fam .bcol b.i{display:none;}
+.bars{height:auto;min-height:96px;}
+.dl{font-weight:700;color:var(--ink-soft);} .dl.ok{color:var(--teal);} .dl.mal{color:var(--red);}
+.stk{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--bg);margin:2px 0 8px;} .stk i{display:block;height:100%;}
+.leg{display:grid;grid-template-columns:10px 1fr auto 40px;gap:8px;align-items:center;padding:5px 0;font-size:13px;}
+.leg .sw{width:10px;height:10px;border-radius:50%;} .leg .lv{font-weight:700;color:var(--navy);} .leg .pc{color:var(--ink-soft);font-size:12px;text-align:right;}
+.trend .sub{font-size:11px;color:var(--ink-soft);margin:-6px 0 10px;line-height:1.4;}
+.rit{margin:6px 0;} .rit .rl{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-soft);margin-bottom:3px;} .rit .rl b{color:var(--navy);}
+.rit .bar{height:12px;background:var(--bg);border-radius:6px;overflow:hidden;} .rit .bar i{display:block;height:100%;border-radius:6px;}
+.rit-note{font-size:13px;color:var(--ink);margin-top:10px;line-height:1.5;} .rit-note b{color:var(--navy);}
+.evo{display:flex;gap:8px;align-items:flex-end;margin-top:4px;}
+.ecol{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;cursor:pointer;min-width:0;}
+.estk{width:100%;max-width:40px;display:flex;flex-direction:column-reverse;border-radius:5px 5px 0 0;overflow:hidden;}
+.ecol b{font-size:10px;font-weight:700;color:var(--navy);} .ecol span{font-size:11px;font-weight:600;color:var(--ink-soft);} .ecol.cur span{color:var(--navy);font-weight:800;}
+.topseg{display:inline-flex;background:var(--bg);border-radius:999px;padding:3px;margin-bottom:8px;} .topseg button{border:none;background:transparent;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;color:var(--ink-soft);cursor:pointer;} .topseg button.on{background:var(--navy);color:#fff;}
 .rec-more{display:block;width:calc(100% - 32px);margin:6px 16px 10px;border:1.5px solid var(--line);background:var(--card);color:var(--navy);border-radius:12px;padding:10px;font-weight:700;font-size:13px;cursor:pointer;}
 .grp-h .chev{color:var(--ink-soft);font-size:12px;transition:transform .15s;} .grp.open .grp-h .chev{transform:rotate(180deg);}
 .grp.open .grp-b{display:block;}
@@ -226,6 +242,7 @@ body.fam #view-mov .summary{grid-template-columns:1fr;}
 
     <div id="lista"></div>
     <div id="recientes"></div>
+    <div id="graficos"></div>
   </div>
 
   <!-- ===================== FIJOS ===================== -->
@@ -467,19 +484,127 @@ $("fLimpiar").onclick = () => {
   initFilters(); render();
 };
 
-function filtered(){
-  const q = norm(F.q);
-  return RAW.filter(r =>
-    (F.mes==="ALL" || r.ym===F.mes) && (F.tipo==="Todos" || r.tipo===F.tipo) &&
+function matchOtros(r, q){
+  return (F.tipo==="Todos" || r.tipo===F.tipo) &&
     (!F.grupo || r.grupo===F.grupo) && (!F.sub || r.sub===F.sub) &&
     (!F.medio || norm(r.medio)===norm(F.medio)) && (!F.fijo || r.fijo) &&
-    (!q || norm([r.grupo,r.sub,r.nota,r.medio,r.monto].join(" ")).includes(q)));
+    (!q || norm([r.grupo,r.sub,r.nota,r.medio,r.monto].join(" ")).includes(q));
+}
+function filtered(){
+  const q = norm(F.q);
+  return RAW.filter(r => (F.mes==="ALL" || r.ym===F.mes) && matchOtros(r, q));
 }
 
 /* ============================================================
    RENDER — MOVIMIENTOS
    ============================================================ */
 function render(){ renderMov(); renderFijos(); renderTarjeta(); }
+
+const abrev = n => { const v=Math.abs(n||0); if(v>=1e6) return (v/1e6).toFixed(v>=1e7?0:1).replace(".",",")+"M"; if(v>=1e3) return Math.round(v/1e3)+"k"; return String(Math.round(v)); };
+const prevYm = ym => { const [y,m]=ym.split("-").map(Number); return m===1 ? (y-1)+"-12" : y+"-"+pad(m-1); };
+const diaLimite = ym => ym===ymOf(Date.now()) ? new Date().getDate() : 99;
+const diasDelMes = ym => { const [y,m]=ym.split("-").map(Number); return new Date(y,m,0).getDate(); };
+const GRIS = "#9AA5B1";
+let topModo = "gasto";
+
+function colorGrupo(g){ const i = gruposDisponibles().indexOf(g); return PALETTE[(i<0?0:i) % PALETTE.length]; }
+function topN(map, n){
+  const arr = Object.entries(map).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]);
+  const top = arr.slice(0,n), resto = arr.slice(n).reduce((s,e)=>s+e[1],0);
+  return { top, resto };
+}
+
+function renderGraficos(){
+  const box = $("graficos");
+  const gastos = RAW.filter(r=>r.tipo==="Gasto");
+  if(!gastos.length){ box.innerHTML=""; return; }
+  const meses = [...new Set(RAW.map(r=>r.ym))].sort();
+  const mesSel = F.mes==="ALL" ? null : F.mes;
+  const delMes = gastos.filter(r=>!mesSel || r.ym===mesSel);
+  const totMes = delMes.reduce((s,r)=>s+r.monto,0);
+  const titMes = mesSel ? ymLabel(mesSel) : "todos los meses";
+  let html = "";
+
+  // 1) A dónde se va la plata
+  {
+    const por = {}; delMes.forEach(r=>{ por[r.grupo||"Sin grupo"] = (por[r.grupo||"Sin grupo"]||0)+r.monto; });
+    const {top, resto} = topN(por, 5);
+    const items = top.map(e=>({n:e[0], v:e[1], c:colorGrupo(e[0])})); if(resto>0) items.push({n:"Otros", v:resto, c:GRIS});
+    html += `<div class="trend"><h3>A dónde se va la plata · ${titMes}</h3>`+
+      (totMes>0 ? `<div class="stk">${items.map(i=>`<i style="width:${(i.v/totMes*100).toFixed(1)}%;background:${i.c}"></i>`).join("")}</div>`+
+      items.map(i=>`<div class="leg"><span class="sw" style="background:${i.c}"></span><span>${esc(i.n)}</span><span class="lv">${fmt(i.v)}</span><span class="pc">${Math.round(i.v/totMes*100)}%</span></div>`).join("") : `<div class="empty" style="padding:14px">Sin gastos en este período.</div>`)+`</div>`;
+  }
+
+  // 2) Ritmo del mes
+  {
+    const ym = mesSel || meses[meses.length-1];
+    const lim = Math.min(diaLimite(ym), diasDelMes(ym)), enCurso = ym===ymOf(Date.now()), pm = prevYm(ym), dm = diasDelMes(ym);
+    const sum = (m, l) => gastos.filter(r=>r.ym===m && new Date(r.fechaSort).getDate()<=l).reduce((s,r)=>s+r.monto,0);
+    const hoy = sum(ym, 99), ant = sum(pm, enCurso ? lim : 99), antTot = sum(pm, 99);
+    const mx = Math.max(hoy, ant, antTot, 1);
+    const fila = (lbl, v, c, op) => `<div class="rit"><div class="rl"><span>${lbl}</span><b>${fmt(v)}</b></div><div class="bar"><i style="width:${(v/mx*100).toFixed(1)}%;background:${c};opacity:${op||1}"></i></div></div>`;
+    let nota = "";
+    if(antTot>0){
+      const d = ant>0 ? (hoy-ant)/ant*100 : 0;
+      if(enCurso){
+        const proy = lim>0 ? hoy/lim*dm : hoy;
+        nota = (ant>0 ? `Vas <b class="dl ${d<=0?"ok":"mal"}">${d>=0?"▲":"▼"} ${Math.round(Math.abs(d))}%</b> ${d>=0?"por encima":"por debajo"} del mes pasado a esta altura. ` : "")+
+               `Al mismo ritmo cerrarías cerca de <b>${fmt(proy)}</b> <small>(estimación simple: promedio diario × días del mes)</small>.`;
+      } else {
+        const dt = (hoy-antTot)/antTot*100;
+        nota = `Cerró <b class="dl ${dt<=0?"ok":"mal"}">${dt>=0?"▲":"▼"} ${Math.round(Math.abs(dt))}%</b> ${dt>=0?"por encima":"por debajo"} del mes anterior.`;
+      }
+    } else nota = "Todavía no hay un mes anterior para comparar.";
+    html += `<div class="trend"><h3>Ritmo del mes · ${ymLabel(ym)}</h3>
+      ${fila(enCurso?`${ymLabel(ym)} hasta el ${lim}`:ymLabel(ym), hoy, "var(--red)")}
+      ${antTot>0 ? fila(enCurso?`${ymLabel(pm)} hasta el ${lim}`:ymLabel(pm), enCurso?ant:antTot, "var(--navy)") : ""}
+      ${enCurso && antTot>0 ? fila(`${ymLabel(pm)} completo`, antTot, "var(--navy)", .35) : ""}
+      <div class="rit-note">${nota}</div></div>`;
+  }
+
+  // 3) Fijos vs variables
+  {
+    const fij = delMes.filter(r=>r.fijo).reduce((s,r)=>s+r.monto,0), vari = totMes-fij;
+    html += `<div class="trend"><h3>Fijos vs. variables · ${titMes}</h3>`+
+      (totMes>0 ? `<div class="stk"><i style="width:${(fij/totMes*100).toFixed(1)}%;background:var(--navy)"></i><i style="width:${(vari/totMes*100).toFixed(1)}%;background:var(--gold)"></i></div>
+      <div class="leg"><span class="sw" style="background:var(--navy)"></span><span>Fijos (comprometidos)</span><span class="lv">${fmt(fij)}</span><span class="pc">${Math.round(fij/totMes*100)}%</span></div>
+      <div class="leg"><span class="sw" style="background:var(--gold)"></span><span>Variables (gasto libre)</span><span class="lv">${fmt(vari)}</span><span class="pc">${Math.round(vari/totMes*100)}%</span></div>` : `<div class="empty" style="padding:14px">Sin gastos en este período.</div>`)+`</div>`;
+  }
+
+  // 4) Evolutivo por grupo (últimos 6 meses)
+  {
+    const ult = meses.slice(-6), en = gastos.filter(r=>ult.includes(r.ym));
+    const totG = {}; en.forEach(r=>{ const g=r.grupo||"Sin grupo"; totG[g]=(totG[g]||0)+r.monto; });
+    const {top} = topN(totG, 5), nombres = top.map(e=>e[0]);
+    const cols = ult.map(m=>{ const segs = nombres.map(g=>({g, v:en.filter(r=>r.ym===m && (r.grupo||"Sin grupo")===g).reduce((s,r)=>s+r.monto,0), c:colorGrupo(g)}));
+      const otros = en.filter(r=>r.ym===m && !nombres.includes(r.grupo||"Sin grupo")).reduce((s,r)=>s+r.monto,0); if(otros>0) segs.push({g:"Otros", v:otros, c:GRIS});
+      return {m, segs, tot:segs.reduce((s,x)=>s+x.v,0)}; });
+    const mx = Math.max(1, ...cols.map(c=>c.tot));
+    html += `<div class="trend"><h3>Evolutivo por grupo · tocá un mes para filtrar</h3><div class="evo">`+
+      cols.map(c=>`<div class="ecol ${c.m===F.mes?"cur":""}" data-m="${c.m}"><b>${abrev(c.tot)}</b><div class="estk">${c.segs.filter(s=>s.v>0).map(s=>`<i style="display:block;height:${Math.max(1,Math.round(s.v/mx*100))}px;background:${s.c}" title="${esc(s.g)} ${fmt(s.v)}"></i>`).join("")}</div><span>${MESES[+c.m.split("-")[1]-1]}</span></div>`).join("")+
+      `</div><div style="margin-top:10px">`+[...nombres.map(g=>({n:g,c:colorGrupo(g)})), {n:"Otros", c:GRIS}].map(i=>`<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--ink-soft);margin:0 10px 4px 0"><span class="sw" style="width:9px;height:9px;border-radius:50%;background:${i.c}"></span>${esc(i.n)}</span>`).join("")+`</div></div>`;
+  }
+
+  // 5) Top 5 del mes
+  {
+    let filas = "";
+    if(topModo==="gasto"){
+      const t = delMes.slice().sort((a,b)=>b.monto-a.monto).slice(0,5), mx = t.length?t[0].monto:1;
+      filas = t.map(r=>`<div class="hb tp" data-id="${r.id}" style="cursor:pointer"><div class="hb-l">${esc(r.nota||r.sub||r.grupo)}<small>${ddmm(r.fechaSort)} · ${esc(r.grupo)}</small></div><div class="hb-t"><i style="width:${(r.monto/mx*100).toFixed(0)}%;background:${colorGrupo(r.grupo)}"></i></div><div class="hb-v">${fmt(r.monto)}</div></div>`).join("");
+    } else {
+      const por = {}, grp = {}, cnt = {}; delMes.forEach(r=>{ const k=r.sub||r.grupo||"Sin clasificar"; por[k]=(por[k]||0)+r.monto; grp[k]=r.grupo; cnt[k]=(cnt[k]||0)+1; });
+      const {top} = topN(por, 5), mx = top.length?top[0][1]:1;
+      filas = top.map(([k,v])=>`<div class="hb"><div class="hb-l">${esc(k)}<small>${esc(grp[k]||"")} · ${cnt[k]} mov. · ${totMes?Math.round(v/totMes*100):0}%</small></div><div class="hb-t"><i style="width:${(v/mx*100).toFixed(0)}%;background:${colorGrupo(grp[k])}"></i></div><div class="hb-v">${fmt(v)}</div></div>`).join("");
+    }
+    html += `<div class="trend"><h3>Top 5 · ${titMes}</h3><div class="topseg"><button data-t="gasto" class="${topModo==="gasto"?"on":""}">Gastos</button><button data-t="sub" class="${topModo==="sub"?"on":""}">Subcategorías</button></div>${filas || `<div class="empty" style="padding:14px">Sin gastos en este período.</div>`}</div>`;
+  }
+
+  html = `<div class="sub" style="font-size:11px;color:var(--ink-soft);margin:0 2px 8px">Estas tarjetas siguen el mes elegido arriba y cuentan solo gastos.</div>` + html;
+  box.innerHTML = html;
+  box.querySelectorAll(".ecol").forEach(c=>c.onclick=()=>{ F.mes=c.dataset.m; $("fMes").value=F.mes; render(); });
+  box.querySelectorAll(".topseg button").forEach(b=>b.onclick=()=>{ topModo=b.dataset.t; renderGraficos(); });
+  box.querySelectorAll(".tp").forEach(l=>l.onclick=()=>openEditor(RAW.find(r=>r.id===+l.dataset.id)));
+}
 
 let recAbierto = false, recN = 30;
 function renderRecientes(){
@@ -498,6 +623,7 @@ function renderRecientes(){
 
 function renderMov(){
   renderRecientes();
+  renderGraficos();
   const rows = filtered();
   const ing = rows.filter(r=>r.tipo==="Ingreso").reduce((s,r)=>s+r.monto,0);
   const gas = rows.filter(r=>r.tipo==="Gasto").reduce((s,r)=>s+r.monto,0);
@@ -528,6 +654,26 @@ function renderMov(){
   else groups.sort((a,b)=> (a.tipo===b.tipo ? 0 : a.tipo==="Gasto" ? -1 : 1) || Math.abs(b.total)-Math.abs(a.total));
   const maxAbs = Math.max(1, ...groups.map(g=>Math.abs(g.total)));
 
+  // % sobre el total y variación contra el mes anterior (solo al agrupar por grupo / subcategoría)
+  const porGrupo = F.agrupar==="grupo" || F.agrupar==="sub";
+  const denom = {Gasto:0, Ingreso:0}; if(porGrupo) groups.forEach(g=>{ denom[g.tipo]+=g.total; });
+  let prevMap = null, lim = 99;
+  if(porGrupo && F.mes!=="ALL"){
+    lim = diaLimite(F.mes); prevMap = {}; const qq = norm(F.q), pm = prevYm(F.mes);
+    RAW.forEach(r=>{ if(r.ym===pm && new Date(r.fechaSort).getDate()<=lim && matchOtros(r,qq)){ const k=keyOf(r); prevMap[k]=(prevMap[k]||0)+r.monto; } });
+  }
+  const extraDe = g => {
+    if(!porGrupo) return "";
+    let s = denom[g.tipo] ? ` · ${Math.round(g.total/denom[g.tipo]*100)}%` : "";
+    if(prevMap){
+      const p = prevMap[g.k]||0, ttl = "vs mes anterior"+(lim<99?" (hasta el día "+lim+")":"");
+      if(p>0){ const d=(g.total-p)/p*100, igual=Math.abs(d)<1, bueno = g.tipo==="Gasto" ? d<=0 : d>=0;
+        s += ` · <span class="dl ${igual?"":(bueno?"ok":"mal")}" title="${ttl}">${igual?"≈ igual":(d>0?"▲ ":"▼ ")+Math.round(Math.abs(d))+"%"}</span>`; }
+      else if(g.total>0) s += ` · <span class="dl" title="Sin movimientos en el mes anterior">nuevo</span>`;
+    }
+    return s;
+  };
+
   if(!rows.length){ $("lista").innerHTML = `<div class="empty">No hay movimientos con estos filtros.<br>Probá con otro mes o tocá “Limpiar filtros”.</div>`; return; }
 
   const autoOpen = rows.length <= 30 || F.agrupar==="none";
@@ -537,7 +683,7 @@ function renderMov(){
     const color = F.agrupar==="mes" || flat ? "var(--navy)" : (g.tipo==="Ingreso" ? "var(--teal)" : PALETTE[(gi+1)%PALETTE.length]);
     const cls = (F.agrupar==="mes"||flat) ? (g.total>=0?"pos":"neg") : "";
     const head = flat ? "" : `<div class="grp-h" data-k="${esc(g.k)}"><span class="dot" style="background:${color}"></span>
-        <div class="gn">${esc(g.name)}<small>${g.rows.length} mov.</small></div><div class="gt ${cls}">${fmt(g.total)}</div></div>
+        <div class="gn">${esc(g.name)}<small>${g.rows.length} mov.${extraDe(g)}</small></div><div class="gt ${cls}">${fmt(g.total)}</div></div>
         <div class="gbar"><i style="width:${(Math.abs(g.total)/maxAbs*100).toFixed(0)}%;background:${color}"></i></div>`;
     return `<div class="grp ${open?"open":""}" data-g="${esc(g.k)}">${head}<div class="grp-b">${g.rows.map(lineHtml).join("")}</div></div>`;
   }).join("");
@@ -570,7 +716,7 @@ function renderTrend(){
   $("trendBox").classList.toggle("hidden", data.length<2);
   $("bars").innerHTML = data.map(d=>`<div class="bcol ${d.m===F.mes?"sel":""}" data-m="${d.m}" title="Ingresos ${fmt(d.i)} · Gastos ${fmt(d.g)}">
     <div class="bpair"><i class="i" style="height:${(d.i/max*100).toFixed(0)}%"></i><i class="g" style="height:${(d.g/max*100).toFixed(0)}%"></i></div>
-    <span>${MESES[+d.m.split("-")[1]-1]}</span></div>`).join("");
+    <span>${MESES[+d.m.split("-")[1]-1]}</span><b class="g">${abrev(d.g)}</b><b class="i">${d.i>0?abrev(d.i):""}</b></div>`).join("");
   $("bars").querySelectorAll(".bcol").forEach(c=>c.onclick=()=>{ F.mes=c.dataset.m; $("fMes").value=F.mes; render(); });
 }
 
