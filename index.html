@@ -165,6 +165,8 @@ button{font-family:inherit;}
 .toast button{background:transparent;border:1.5px solid rgba(255,255,255,.5);color:#fff;border-radius:999px;padding:5px 12px;font-weight:700;cursor:pointer;}
 .state-msg{font-size:13px;color:var(--ink-soft);padding:60px 20px;text-align:center;line-height:1.7;}
 footer{margin-top:24px;font-size:11px;color:var(--ink-soft);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+body.fam #pill,body.fam .card.income,body.fam .card.balance,body.fam #fTipo,body.fam #edRapidoBox,body.fam .bpair i.i{display:none!important;}
+body.fam #view-mov .summary{grid-template-columns:1fr;}
 </style>
 </head>
 <body>
@@ -294,7 +296,9 @@ footer{margin-top:24px;font-size:11px;color:var(--ink-soft);display:flex;justify
    ============================================================ */
 const API_URL = "https://script.google.com/macros/s/AKfycby-BRCKaV2ohoxDBrh0DCHz5xSU1Guuhj8qhYMMXphQRxqpR__cQFaIsfTSZAsOqr8I/exec";
 const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vS4i5mLIg00XW0kqi3h4ei060V_62KU9P5OgeakoF2TB6r4aLM_iOtKxpE_n-9epEfAkaN7SIKZ0eQq/pub?gid=1725899986&single=true&output=csv";
-const LS_KEY = "gastosClave";
+const FAM = new URLSearchParams(location.search).get("f")==="1";
+if(FAM) document.body.classList.add("fam");
+const LS_KEY = FAM ? "gastosClaveF" : "gastosClave";
 
 const MESES = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
 const PALETTE = ["#128A82","#E44B3F","#F3B23E","#1B2A3A","#6BAF9A","#C77B3E","#8E5CB0","#4C7A9E","#B5533C","#3F9E80"];
@@ -387,6 +391,7 @@ async function loadData(silent){
     banner("");
   }catch(err){
     console.warn(err);
+    if(FAM){ $("loading").innerHTML = "No pude entrar ("+esc(err.message)+"). <button class=\"chip\" id=\"bClaveF\">Ingresar clave</button>"; $("bClaveF").onclick=()=>{ ls.del(LS_KEY); loadData(); }; return; }
     try{ await loadCsv(); SOLO_LECTURA = true; ok = true;
       banner(`Modo solo lectura (${esc(err.message)}). Los datos pueden tardar unos minutos en actualizarse. <button id="bClave">Ingresar clave</button>`);
       const b=$("bClave"); if(b) b.onclick=()=>{ ls.del(LS_KEY); loadData(); };
@@ -901,10 +906,10 @@ $("edSave").onclick = async () => {
     if(r){ j = await api(Object.assign({a:"upd", row:r.row, ts:r.ts}, body)); }
     else { j = await api(Object.assign({a:"ins"}, body)); }
     if(!j.ok) throw new Error(j.mensaje || "No se pudo guardar");
-    const nuevoRow = j.row, nuevoTs = j.ts;
+    const nuevoRow = j.row, nuevoTs = j.ts, ED_tipoU = tipoU;
     closeEditor();
     await loadData(true);
-    toast(r ? "Cambios guardados ✓" : (j.mensaje || "Movimiento cargado ✓"), !r && nuevoRow ? {row:nuevoRow, ts:nuevoTs} : null);
+    toast(r ? "Cambios guardados ✓" : (j.mensaje || "Movimiento cargado ✓"), !r && nuevoRow && !(FAM && ED_tipoU==="INGRESO") ? {row:nuevoRow, ts:nuevoTs} : null);
   }catch(e){ toast(e.message); }
   finally{ btn.disabled=false; btn.textContent="Guardar"; }
 };
