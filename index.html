@@ -83,6 +83,8 @@ button{font-family:inherit;}
 .gbar{height:4px;background:var(--line);margin:0 16px 0;border-radius:2px;overflow:hidden;}
 .gbar i{display:block;height:100%;border-radius:2px;}
 .grp-b{display:none;padding:4px 0 6px;}
+.rec-more{display:block;width:calc(100% - 32px);margin:6px 16px 10px;border:1.5px solid var(--line);background:var(--card);color:var(--navy);border-radius:12px;padding:10px;font-weight:700;font-size:13px;cursor:pointer;}
+.grp-h .chev{color:var(--ink-soft);font-size:12px;transition:transform .15s;} .grp.open .grp-h .chev{transform:rotate(180deg);}
 .grp.open .grp-b{display:block;}
 .ln{display:grid;grid-template-columns:44px 1fr auto;gap:10px;padding:10px 16px;border-top:1px solid var(--line);cursor:pointer;align-items:center;}
 .ln:hover{background:#F7F9FB;}
@@ -223,6 +225,7 @@ body.fam #view-mov .summary{grid-template-columns:1fr;}
     <div class="trend" id="trendBox"><h3>Últimos meses · tocá un mes para filtrar</h3><div class="bars" id="bars"></div></div>
 
     <div id="lista"></div>
+    <div id="recientes"></div>
   </div>
 
   <!-- ===================== FIJOS ===================== -->
@@ -478,7 +481,23 @@ function filtered(){
    ============================================================ */
 function render(){ renderMov(); renderFijos(); renderTarjeta(); }
 
+let recAbierto = false, recN = 30;
+function renderRecientes(){
+  const all = RAW.slice().sort((a,b)=> ((b.row||0)-(a.row||0)) || (b.fechaSort-a.fechaSort));
+  const shown = all.slice(0, recN);
+  const line = r => `<div class="ln" data-id="${r.id}"><div class="ld">${ddmm(r.fechaSort)}</div>
+    <div><div class="lt">${esc(r.nota || r.sub || r.grupo)}${r.fijo?`<span class="tagf">FIJO</span>`:""}</div><div class="ls">${[r.tipo==="Gasto"&&r.sub?esc(r.grupo)+" › "+esc(r.sub):esc(r.grupo), r.medio?esc(r.medio):""].filter(Boolean).join(" · ")}</div></div>
+    <div class="la ${r.tipo==="Ingreso"?"ing":""}">${r.tipo==="Ingreso"?"+":""}${fmt(r.monto)}</div></div>`;
+  $("recientes").innerHTML = `<div class="grp ${recAbierto?"open":""}"><div class="grp-h" id="recH"><span class="dot" style="background:var(--navy)"></span>
+    <div class="gn">Últimos movimientos<small>los más recientes primero · sin filtros</small></div><span class="chev">▼</span></div>
+    <div class="grp-b">${shown.map(line).join("")}${all.length>recN?`<button class="rec-more" id="recMore">Ver más (${all.length-recN} restantes)</button>`:""}</div></div>`;
+  $("recH").onclick = () => { recAbierto = !recAbierto; $("recientes").firstElementChild.classList.toggle("open", recAbierto); };
+  const mb = $("recMore"); if(mb) mb.onclick = () => { recN += 30; renderRecientes(); };
+  $("recientes").querySelectorAll(".ln").forEach(l=>l.onclick=()=>openEditor(RAW.find(r=>r.id===+l.dataset.id)));
+}
+
 function renderMov(){
+  renderRecientes();
   const rows = filtered();
   const ing = rows.filter(r=>r.tipo==="Ingreso").reduce((s,r)=>s+r.monto,0);
   const gas = rows.filter(r=>r.tipo==="Gasto").reduce((s,r)=>s+r.monto,0);
