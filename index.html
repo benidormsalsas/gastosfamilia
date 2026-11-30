@@ -571,20 +571,6 @@ function renderGraficos(){
       <div class="leg"><span class="sw" style="background:var(--gold)"></span><span>Variables (gasto libre)</span><span class="lv">${fmt(vari)}</span><span class="pc">${Math.round(vari/totMes*100)}%</span></div>` : `<div class="empty" style="padding:14px">Sin gastos en este período.</div>`)+`</div>`;
   }
 
-  // 4) Evolutivo por grupo (últimos 6 meses)
-  {
-    const ult = meses.slice(-6), en = gastos.filter(r=>ult.includes(r.ym));
-    const totG = {}; en.forEach(r=>{ const g=r.grupo||"Sin grupo"; totG[g]=(totG[g]||0)+r.monto; });
-    const {top} = topN(totG, 5), nombres = top.map(e=>e[0]);
-    const cols = ult.map(m=>{ const segs = nombres.map(g=>({g, v:en.filter(r=>r.ym===m && (r.grupo||"Sin grupo")===g).reduce((s,r)=>s+r.monto,0), c:colorGrupo(g)}));
-      const otros = en.filter(r=>r.ym===m && !nombres.includes(r.grupo||"Sin grupo")).reduce((s,r)=>s+r.monto,0); if(otros>0) segs.push({g:"Otros", v:otros, c:GRIS});
-      return {m, segs, tot:segs.reduce((s,x)=>s+x.v,0)}; });
-    const mx = Math.max(1, ...cols.map(c=>c.tot));
-    html += `<div class="trend"><h3>Evolutivo por grupo · tocá un mes para filtrar</h3><div class="evo">`+
-      cols.map(c=>`<div class="ecol ${c.m===F.mes?"cur":""}" data-m="${c.m}"><b>${abrev(c.tot)}</b><div class="estk">${c.segs.filter(s=>s.v>0).map(s=>`<i style="display:block;height:${Math.max(1,Math.round(s.v/mx*100))}px;background:${s.c}" title="${esc(s.g)} ${fmt(s.v)}"></i>`).join("")}</div><span>${MESES[+c.m.split("-")[1]-1]}</span></div>`).join("")+
-      `</div><div style="margin-top:10px">`+[...nombres.map(g=>({n:g,c:colorGrupo(g)})), {n:"Otros", c:GRIS}].map(i=>`<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--ink-soft);margin:0 10px 4px 0"><span class="sw" style="width:9px;height:9px;border-radius:50%;background:${i.c}"></span>${esc(i.n)}</span>`).join("")+`</div></div>`;
-  }
-
   // 5) Top 5 del mes
   {
     let filas = "";
@@ -601,7 +587,6 @@ function renderGraficos(){
 
   html = `<div class="sub" style="font-size:11px;color:var(--ink-soft);margin:0 2px 8px">Estas tarjetas siguen el mes elegido arriba y cuentan solo gastos.</div>` + html;
   box.innerHTML = html;
-  box.querySelectorAll(".ecol").forEach(c=>c.onclick=()=>{ F.mes=c.dataset.m; $("fMes").value=F.mes; render(); });
   box.querySelectorAll(".topseg button").forEach(b=>b.onclick=()=>{ topModo=b.dataset.t; renderGraficos(); });
   box.querySelectorAll(".tp").forEach(l=>l.onclick=()=>openEditor(RAW.find(r=>r.id===+l.dataset.id)));
 }
